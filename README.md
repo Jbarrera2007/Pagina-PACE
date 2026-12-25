@@ -109,3 +109,25 @@ El plan se lee de la tabla `subscriptions`, que **solo escribe el servidor** (we
 - Las predicciones son **estimaciones** (Riegel); la de 800 m no se ofrece porque la fórmula no es fiable en pruebas anaeróbicas.
 - El panel de entrenador (Elite) aún no existe y aparece como «Próximamente».
 - Producción: sube el proyecto a un hosting Node/Cloudflare con las mismas variables de entorno, cambia las URLs de Supabase/Strava, y crea un webhook de Stripe apuntando a `https://TU-DOMINIO/api/public/stripe/webhook`.
+
+---
+
+## 🌐 Desplegarlo (para abrirlo desde el móvil)
+
+El proyecto detecta solo el destino al compilar:
+
+**Vercel (recomendado, se hace desde el móvil)**
+1. vercel.com → *Add New → Project → Import Git Repository* → `Pagina-PACE`.
+2. No toques Build ni Output.
+3. *Environment Variables*: pega el contenido de `.env.example` y rellena los valores (Supabase URL y clave pública, `VITE_SUPABASE_*`, `GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, y más tarde Strava y Stripe).
+4. *Deploy*. Con la URL resultante, en Supabase → Authentication → URL Configuration pon *Site URL* = esa URL y en *Redirect URLs* `https://TU-URL/**`.
+5. Abre `https://TU-URL/api/health` para ver qué falta.
+
+**Servidor Node (Render, Railway, VPS…)**
+- Build: `npm install && NITRO_PRESET=node-server npm run build`
+- Start: `node .output/server/index.mjs`
+- Define también `NODE_VERSION=22`.
+
+**Cloudflare Workers:** es el destino por defecto de `npm run build` fuera de Vercel (`npx wrangler deploy`).
+
+Tras desplegar, actualiza también: dominio de callback de Strava, y el webhook de Stripe → `https://TU-URL/api/public/stripe/webhook`.
