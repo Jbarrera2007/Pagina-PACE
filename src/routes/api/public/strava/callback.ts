@@ -58,7 +58,11 @@ export const Route = createFileRoute("/api/public/strava/callback")({
         }
 
         try {
-          await importStravaActivities(userId, token.access_token);
+          await importStravaActivities(
+            userId,
+            token.access_token,
+            Math.floor(Date.now() / 1000) - 365 * 86400,
+          );
         } catch (err) {
   console.error("Strava import error:", err);
   return back("import_error");

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Check, ArrowRight, Activity } from "lucide-react";
 import { Reveal, SectionLabel } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
+import { FEATURES, PLANS, type PlanTier } from "@/lib/plans";
 import {
   Accordion,
   AccordionContent,
@@ -9,52 +10,22 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
-const tiers = [
-  {
-    name: "Free",
-    price: "0 €",
-    period: "/mes",
-    description: "Para empezar a entender tus datos.",
-    features: [
-      "Métricas básicas: km, ritmo y FC",
-      "Runner IQ y consistencia",
-      "30 días de histórico",
-      "IA Coach: 5 mensajes/día",
-    ],
-    cta: "Empieza Gratis",
-    featured: false,
-  },
-  {
-    name: "Pro",
-    price: "12 €",
-    period: "/mes",
-    description: "El estándar para corredores con objetivo.",
-    features: [
-      "IA Coach ilimitado y análisis de cada sesión",
-      "Predicciones de 5 K a maratón",
-      "Eficiencia, fatiga, Runner DNA y objetivos",
-      "Planes adaptativos e informe semanal",
-      "Histórico ilimitado",
-    ],
-    cta: "Probar 14 días",
-    featured: true,
-  },
-  {
-    name: "Elite",
-    price: "29 €",
-    period: "/mes",
-    description: "Clubes y entrenadores con varios atletas.",
-    features: [
-      "Todo lo de Pro",
-      "Panel de entrenador (hasta 25 atletas)",
-      "Exportación CSV/GPX y API",
-      "Soporte prioritario",
-    ],
-    cta: "Hablar con ventas",
-    featured: false,
-  },
-];
+const tierMeta: Record<PlanTier, { period: string; cta: string; featured: boolean }> = {
+  free: { period: "/mes", cta: "Empieza Gratis", featured: false },
+  pro: { period: "/mes", cta: "Hazte Pro", featured: true },
+  elite: { period: "/mes", cta: "Hazte Elite", featured: false },
+};
 
+const tiers = PLANS.map((p) => ({
+  key: p.key,
+  name: p.name,
+  price: p.priceEur === 0 ? "0 €" : `${p.priceEur} €`,
+  description: p.tagline,
+  features: FEATURES.filter((f) => f[p.key] !== false && !f.soon).map((f) =>
+    typeof f[p.key] === "string" ? `${f.feature}: ${f[p.key] as string}` : f.feature,
+  ),
+  ...tierMeta[p.key],
+}));
 
 export function Pricing() {
   return (
@@ -63,7 +34,7 @@ export function Pricing() {
         <Reveal className="max-w-2xl">
           <SectionLabel>Pricing</SectionLabel>
           <h2 className="mt-5 text-[clamp(2rem,4.5vw,3.25rem)] font-semibold leading-[1.05]">
-            Precio simple. Cancela cuando quieras.
+            Precio simple. Cancela cuando quieras desde tu perfil.
           </h2>
         </Reveal>
         <div className="mt-14 grid gap-4 lg:grid-cols-3">
@@ -101,7 +72,7 @@ export function Pricing() {
                   className="mt-8 rounded-full"
                   variant={tier.featured ? "default" : "outline"}
                 >
-                  <Link to="/dashboard">{tier.cta}</Link>
+                  <Link to="/auth" search={{ next: "/dashboard" }}>{tier.cta}</Link>
                 </Button>
               </div>
             </Reveal>
@@ -115,23 +86,19 @@ export function Pricing() {
 const faqs = [
   {
     q: "¿Necesito un reloj concreto?",
-    a: "No. PACE se conecta con Strava, Garmin, Coros, Apple Watch, Polar y Suunto. Con cualquiera de ellos tienes el análisis completo.",
+    a: "No. PACE importa tus actividades desde Strava; cualquier reloj o app que sincronice con Strava (Garmin, Coros, Apple Watch, Polar, Suunto…) sirve.",
   },
   {
-    q: "¿Cómo calcula la IA mis predicciones?",
-    a: "Combinamos tu curva de ritmo-duración, la deriva cardíaca en sesiones largas y tu historial de carga para estimar la marca con un intervalo de confianza que se actualiza cada día.",
-  },
-  {
-    q: "¿Puedo seguir con mi entrenador?",
-    a: "Sí. PACE funciona como capa de análisis: tu entrenador puede acceder al panel de equipo y usar nuestros informes.",
+    q: "¿Cómo calcula las predicciones?",
+    a: "Con la fórmula de Riegel sobre tus mejores esfuerzos reales de los últimos 120 días (1 km, 5 K, 10 K…). Cada predicción indica su fiabilidad y no se muestra si no hay un esfuerzo de referencia adecuado.",
   },
   {
     q: "¿Qué pasa si cancelo?",
-    a: "Mantienes tu cuenta gratuita y puedes exportar todo tu histórico en CSV o GPX cuando quieras.",
+    a: "Mantienes tu cuenta gratuita con tus datos. Las funciones Pro y Elite se desactivan al terminar el periodo ya pagado. Gestionas la suscripción desde Perfil.",
   },
   {
     q: "¿Mis datos están seguros?",
-    a: "Cifrado en tránsito y en reposo, aislamiento por usuario a nivel de base de datos y borrado total bajo petición.",
+    a: "Cada usuario solo puede leer sus propios datos (aislamiento a nivel de base de datos) y los tokens de Strava nunca se exponen al navegador.",
   },
 ];
 
@@ -184,7 +151,7 @@ export function FinalCTA() {
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="rounded-full px-7">
-              <a href="#dashboard">Ver Demo</a>
+              <a href="#precios">Ver planes</a>
             </Button>
           </div>
         </div>

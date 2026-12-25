@@ -1,0 +1,17 @@
+import { predictAll, assessGoal, parseTime, fmtTime, riegel } from "../src/lib/predictions";
+const now=new Date("2026-12-21T10:00:00Z"); const d=(n:number)=>new Date(now.getTime()-n*86400000).toISOString();
+const eq=(a:any,b:any,m:string)=>{ if(JSON.stringify(a)!==JSON.stringify(b)){console.log("FAIL",m,a,b);process.exitCode=1}else console.log("ok  ",m)};
+eq(predictAll([], {now}).length,0,"sin datos no inventa predicciones");
+const eff=[{distanceM:5000,timeS:1200,date:d(10),kind:"best" as const}];
+const p=predictAll(eff,{now,weeklyKm4w:60});
+eq(p.find(x=>x.key==="5K")?.timeS,1200,"5K = su propio mejor esfuerzo");
+eq(fmtTime(p.find(x=>x.key==="10K")!.timeS),"41:42","10K desde 5K 20:00 (Riegel)");
+eq(p.find(x=>x.key==="5K")?.reliability,"alta","fiabilidad alta");
+eq(predictAll([{distanceM:1000,timeS:200,date:d(5),kind:"best"}],{now}).some(x=>x.key==="42K"),false,"no extrapola maratón desde 1 km");
+eq(predictAll([{distanceM:5000,timeS:1200,date:d(200),kind:"best"}],{now}).length,0,"ignora esfuerzos de hace >120 días");
+eq(predictAll(eff,{now,weeklyKm4w:20}).some(x=>x.key==="42K"),false,"no predice maratón desde un 5K");
+eq(predictAll([{distanceM:10000,timeS:2400,date:d(10),kind:"best"}],{now,weeklyKm4w:20}).find(x=>x.key==="42K")?.reliability,"baja","aviso volumen maratón");
+eq(parseTime("1:19:30"),4770,"parseTime h:m:s"); eq(parseTime("19:45"),1185,"parseTime m:s"); eq(parseTime("abc"),null,"parseTime inválido");
+const a=assessGoal(1150,5000,eff,{now}); eq(a.status,"requiere mejora","goal 19:10 vs 20:00 -> requiere mejora");
+eq(assessGoal(1300,5000,eff,{now}).status,"alcanzable","goal 21:40 alcanzable");
+eq(assessGoal(1300,5000,[],{now}).status,"sin datos","goal sin datos");

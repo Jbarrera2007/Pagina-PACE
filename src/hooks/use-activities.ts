@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { effortLabel } from "@/lib/effort";
+import { usePlanTier } from "@/components/dashboard/plan";
+import { FREE_HISTORY_DAYS } from "@/lib/plans";
 
 export function useActivities() {
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const { tier, loading: tierLoading } = usePlanTier();
 
   useEffect(() => {
+    if (tierLoading) return;
     async function loadActivities() {
       const {
         data: { user },
@@ -18,13 +22,20 @@ export function useActivities() {
         return;
       }
 
-      const { data, error } = await supabase
+      let query = supabase
         .from("activities")
         .select("*")
         .eq("user_id", user.id)
         .order("started_at", {
           ascending: false,
         });
+      if (tier === "free") {
+        query = query.gte(
+          "started_at",
+          new Date(Date.now() - FREE_HISTORY_DAYS * 86_400_000).toISOString(),
+        );
+      }
+      const { data, error } = await query;
 
       if (error) {
         console.error(error);
@@ -61,7 +72,7 @@ export function useActivities() {
     }
 
     loadActivities();
-  }, []);
+  }, [tier, tierLoading]);
 
   return {
     activities,

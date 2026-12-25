@@ -24,19 +24,32 @@ export function StravaConnect() {
 
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
 
   async function refresh() {
     try {
       const s = (await statusFn({})) as Status;
       setStatus(s);
-    } catch {
+    } catch (e) {
       setStatus({ connected: false, athleteId: null, lastSyncAt: null, activities: 0 });
+      setUnavailable(
+        e instanceof Error && /SERVICE_ROLE|Missing Supabase/i.test(e.message)
+          ? "Falta SUPABASE_SERVICE_ROLE_KEY en el .env del servidor."
+          : null,
+      );
     }
   }
 
   useEffect(() => {
     void refresh();
+    const q = new URLSearchParams(window.location.search).get("strava");
+    if (q === "ok") {
+      toast.success("Strava conectado. Calculando tus mejores marcas…");
+      void runSync({ effortsOnly: true });
+    } else if (q === "error" || q === "import_error") {
+      toast.error("No se pudo completar la conexión con Strava. Revisa las credenciales y el dominio de callback.");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -55,27 +68,46 @@ export function StravaConnect() {
       } else {
         window.location.href = url;
       }
-    } catch {
+    } catch (e) {
       popup?.close();
-      setUnavailable(true);
-      toast.error("Falta configurar las credenciales de Strava");
+      const msg = e instanceof Error ? e.message : "Error desconocido";
+      setUnavailable(msg);
+      toast.error(msg);
       setBusy(false);
     }
   }
 
 
-  async function handleSync() {
+  /** Sincroniza y procesa los mejores esfuerzos por lotes hasta terminar. */
+  async function runSync(opts: { full?: boolean; effortsOnly?: boolean }) {
     setBusy(true);
     try {
-      const r = (await syncFn({})) as { imported: number };
-      toast.success(`${r.imported} actividades sincronizadas`);
+      let imported = 0;
+      let first = true;
+      for (let i = 0; i < 40; i++) {
+        const r = (await syncFn({
+          data: first ? opts : { effortsOnly: true },
+        })) as { imported: number; effortsPending: number; rateLimited: boolean };
+        first = false;
+        imported += r.imported;
+        if (r.effortsPending > 0) setProgress(`Calculando mejores marcas… quedan ${r.effortsPending} sesiones`);
+        if (r.rateLimited) {
+          toast.message("Strava limita las peticiones: el resto se completará en la próxima sincronización.");
+          break;
+        }
+        if (r.effortsPending === 0) break;
+      }
+      toast.success(imported > 0 ? `${imported} actividades sincronizadas` : "Sincronización completada");
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo sincronizar");
     } finally {
+      setProgress(null);
       setBusy(false);
     }
   }
+
+  const handleSync = () => runSync({});
 
   async function handleDisconnect() {
     setBusy(true);
@@ -143,9 +175,10 @@ export function StravaConnect() {
         </div>
       </div>
 
+      {progress && <p className="mt-3 text-[11px] text-muted-foreground">{progress}</p>}
       {unavailable && (
         <p className="mt-3 rounded-xl border border-border bg-background/60 p-3 text-[11px] text-muted-foreground">
-          Añade tus credenciales de Strava (Client ID y Client Secret) para activar la vinculación.
+          {unavailable}
         </p>
       )}
     </div>

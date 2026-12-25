@@ -42,13 +42,8 @@ import {
 } from "lucide-react";
 import { WeekComparison } from "@/components/dashboard/week-compare";
 import { StravaConnect } from "@/components/dashboard/strava-connect";
-import {
-  EditorUnlock,
-  Locked,
-  PlanComparison,
-  requestUpgrade,
-  usePlanTier,
-} from "@/components/dashboard/plan";
+import { Locked, usePlanTier } from "@/components/dashboard/plan";
+import { PlanGenerator } from "@/components/dashboard/plan-generator";
 
 
 const tooltipStyle = {
@@ -197,7 +192,7 @@ function formatHours(seconds: number): string {
   return (seconds / 3600).toFixed(1);
 }
 
-function formatDuration(seconds: number): string {
+export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
@@ -245,7 +240,7 @@ function computeTotals(list: Activity[]): Totals {
   );
 }
 
-function Panel({
+export function Panel({
   title,
   subtitle,
   children,
@@ -285,7 +280,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
 }
 
 /** Panel con contenido exclusivo de PRO/ELITE: se difumina en el plan Free. */
-function PremiumPanel({
+export function PremiumPanel({
   title,
   subtitle,
   teaser,
@@ -523,6 +518,7 @@ export function PlansSection() {
   const [plan, setPlan] = useState<PlanRow | null>(null);
   const [sessions, setSessions] = useState<PlanSessionRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!user) {
@@ -559,7 +555,7 @@ export function PlansSection() {
     return () => {
       alive = false;
     };
-  }, [user]);
+  }, [user, reloadKey]);
 
   /** Kilómetros planificados por semana, sumando los objetivos reales de cada sesión. */
   const planWeeks = useMemo(() => {
@@ -590,10 +586,17 @@ export function PlansSection() {
     return Math.min(diff, plan.weeks);
   }, [plan]);
 
+  const shownWeek = currentWeek ?? 1;
   const weekSessions = useMemo(
-    () => (currentWeek ? sessions.filter((s) => s.week_number === currentWeek) : []),
-    [sessions, currentWeek],
+    () => sessions.filter((s) => s.week_number === shownWeek),
+    [sessions, shownWeek],
   );
+
+  async function toggleDone(id: string, value: boolean) {
+    setSessions((list) => list.map((x) => (x.id === id ? { ...x, completed: value } : x)));
+    const { error } = await supabase.from("plan_sessions").update({ completed: value }).eq("id", id);
+    if (error) setReloadKey((k) => k + 1);
+  }
 
   const completed = sessions.filter((s) => s.completed).length;
 
@@ -605,13 +608,13 @@ export function PlansSection() {
 
   if (!plan) {
     return (
-      <div className="surface-panel p-8 text-center">
-        <CalendarRange className="mx-auto size-5 text-primary" />
-        <p className="mt-3 text-sm font-medium">Todavía no tienes un plan activo</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Cuando crees o generes un plan de entrenamiento aparecerá aquí con sus semanas y sesiones
-          reales.
-        </p>
+      <div className="space-y-3">
+        <div className="surface-panel p-8 text-center">
+          <CalendarRange className="mx-auto size-5 text-primary" />
+          <p className="mt-3 text-sm font-medium">Todavía no tienes un plan activo</p>
+          <p className="mt-1 text-xs text-muted-foreground">Genera uno con la IA a partir de tus datos reales.</p>
+        </div>
+        <PlanGenerator onCreated={() => setReloadKey((k) => k + 1)} />
       </div>
     );
   }
@@ -679,8 +682,8 @@ export function PlansSection() {
       </div>
 
       <Panel
-        title="Semana actual"
-        subtitle={currentWeek ? `Semana ${currentWeek}` : "sin fecha de inicio"}
+        title={currentWeek ? "Semana actual" : "Primera semana"}
+        subtitle={currentWeek ? `Semana ${currentWeek}` : plan.starts_on ? `empieza el ${formatRaceDate(plan.starts_on)}` : "sin fecha de inicio"}
       >
         {weekSessions.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
@@ -697,527 +700,24 @@ export function PlansSection() {
                 {s.description && (
                   <p className="mt-1 text-xs text-muted-foreground">{s.description}</p>
                 )}
+                <label className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+                  <input type="checkbox" checked={s.completed} onChange={(e) => void toggleDone(s.id, e.target.checked)} />
+                  Hecha
+                </label>
               </div>
             ))}
           </div>
         )}
       </Panel>
+      <PlanGenerator onCreated={() => setReloadKey((k) => k + 1)} />
     </div>
   );
-}
-
-/* --------------------------------- Carreras -------------------------------- */
-
-interface Race {
-  id: string;
-  name: string;
-  date: string; // yyyy-mm-dd
-  dist: string;
-  goal: string;
-}
-
-const RACES_KEY = "pace:races";
-
-const defaultRaces: Race[] = [];
-
-const DIST_OPTIONS = ["800 m", "1 500 m", "3 000 m", "5 km", "10 km", "21,1 km", "42,2 km"];
-
-function daysUntil(date: string) {
-  const d = new Date(`${date}T00:00:00`).getTime();
-  if (Number.isNaN(d)) return 0;
-  return Math.max(0, Math.round((d - Date.now()) / 86_400_000));
 }
 
 function formatRaceDate(date: string) {
   const d = new Date(`${date}T00:00:00`);
   if (Number.isNaN(d.getTime())) return "Sin fecha";
   return d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
-}
-
-function RaceCard({
-  race,
-  onChange,
-  onDelete,
-}: {
-  race: Race;
-  onChange: (r: Race) => void;
-  onDelete: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(race);
-
-  useEffect(() => setDraft(race), [race]);
-
-  const input =
-    "w-full min-w-0 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
-
-  return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="surface-panel p-5"
-    >
-      {editing ? (
-        <div className="space-y-2">
-          <input
-            value={draft.name}
-            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            placeholder="Nombre de la carrera"
-            className={input}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="date"
-              value={draft.date}
-              onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-              className={input}
-            />
-            <select
-              value={draft.dist}
-              onChange={(e) => setDraft({ ...draft, dist: e.target.value })}
-              className={input}
-            >
-              {DIST_OPTIONS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-          <input
-            value={draft.goal}
-            onChange={(e) => setDraft({ ...draft, goal: e.target.value })}
-            placeholder="Objetivo (ej. Sub 4:15)"
-            className={input}
-          />
-          <div className="flex gap-2 pt-1">
-            <button
-              onClick={() => {
-                onChange(draft);
-                setEditing(false);
-              }}
-              className="rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground"
-            >
-              Guardar
-            </button>
-            <button
-              onClick={() => {
-                setDraft(race);
-                setEditing(false);
-              }}
-              className="rounded-full border border-border px-4 py-1.5 text-xs"
-            >
-              Cancelar
-            </button>
-            <button
-              onClick={onDelete}
-              className="ml-auto rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-            >
-              Eliminar
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="flex items-start gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
-              <Flag className="size-4" />
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{race.name}</p>
-              <p className="text-xs text-muted-foreground">{formatRaceDate(race.date)}</p>
-            </div>
-            <button
-              onClick={() => setEditing(true)}
-              className="ml-auto rounded-full border border-border px-3 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Editar
-            </button>
-          </div>
-          <div className="mt-4 flex items-end justify-between">
-            <div>
-              <p className="font-display text-2xl font-semibold">{daysUntil(race.date)}</p>
-              <p className="text-xs text-muted-foreground">días restantes</p>
-            </div>
-            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">
-              {race.goal}
-            </span>
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">{race.dist}</p>
-        </>
-      )}
-    </motion.div>
-  );
-}
-
-interface RaceHistoryPoint {
-  year: string;
-  tiempo: number;
-}
-
-const raceHistory: RaceHistoryPoint[] = [];
-
-export function RacesSection() {
-  const [races, setRaces] = useState<Race[]>(defaultRaces);
-
-  useEffect(() => {
-    const raw = window.localStorage.getItem(RACES_KEY);
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as Race[];
-        if (Array.isArray(parsed)) setRaces(parsed);
-      } catch {
-        /* ignora datos corruptos */
-      }
-    }
-  }, []);
-
-  const save = (next: Race[]) => {
-    setRaces(next);
-    window.localStorage.setItem(RACES_KEY, JSON.stringify(next));
-  };
-
-  const sorted = useMemo(
-    () => [...races].sort((a, b) => a.date.localeCompare(b.date)),
-    [races],
-  );
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold">Próximas carreras</h2>
-          <p className="text-xs text-muted-foreground">
-            Añade tus competiciones y objetivos: de 800 m a maratón.
-          </p>
-        </div>
-        <button
-          onClick={() =>
-            save([
-              ...races,
-              {
-                id: crypto.randomUUID(),
-                name: "Nueva carrera",
-                date: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
-                dist: "1 500 m",
-                goal: "Sub 4:20",
-              },
-            ])
-          }
-          className="rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground transition-transform hover:scale-[1.03]"
-        >
-          + Añadir carrera
-        </button>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        {sorted.map((r) => (
-          <RaceCard
-            key={r.id}
-            race={r}
-            onChange={(next) => save(races.map((x) => (x.id === r.id ? next : x)))}
-            onDelete={() => save(races.filter((x) => x.id !== r.id))}
-          />
-        ))}
-      </div>
-
-
-      <Panel title="Evolución en maratón" subtitle="mejor marca por año (horas)">
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={raceHistory}>
-              <CartesianGrid stroke="var(--color-border)" vertical={false} />
-              <XAxis dataKey="year" stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis domain={[2.8, 3.5]} stroke="var(--color-muted-foreground)" fontSize={11} tickLine={false} axisLine={false} width={34} />
-              <Tooltip contentStyle={tooltipStyle} />
-              <Line type="monotone" dataKey="tiempo" stroke="var(--color-primary)" strokeWidth={2.5} dot={{ r: 4 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </Panel>
-
-      <PremiumPanel
-        title="Predicción de marca IA"
-        subtitle="modelo Riegel + carga real"
-        teaser="Predicciones de 800 m a maratón calculadas con tus últimas 12 semanas y tu nivel de fatiga."
-      >
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            { d: "800 m", t: "2:04", c: "90 %" },
-            { d: "1 500 m", t: "4:18", c: "89 %" },
-            { d: "3 000 m", t: "9:26", c: "90 %" },
-            { d: "5 K", t: "17:24", c: "92 %" },
-            { d: "10 K", t: "36:10", c: "88 %" },
-            { d: "21 K", t: "1:19:42", c: "81 %" },
-            { d: "42 K", t: "2:53:05", c: "74 %" },
-          ].map((p) => (
-
-            <div key={p.d} className="rounded-2xl border border-border p-4">
-              <p className="text-xs text-muted-foreground">{p.d}</p>
-              <p className="mt-2 font-display text-2xl font-semibold">{p.t}</p>
-              <p className="mt-1 text-[11px] text-primary">confianza {p.c}</p>
-            </div>
-          ))}
-        </div>
-      </PremiumPanel>
-    </div>
-
-  );
-}
-
-/* -------------------------------- Objetivos -------------------------------- */
-
-interface Objective {
-  id: string;
-  label: string;
-  progress: number;
-  due: string;
-  type: string;
-}
-
-const initialObjectives: Objective[] = [];
-
-interface PersonalRecord {
-  dist: string;
-  time: string;
-  date: string;
-}
-
-function GoalRow({
-  goal,
-  onChange,
-  onDelete,
-}: {
-  goal: Objective;
-  onChange: (g: Objective) => void;
-  onDelete: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-
-  if (editing) {
-    return (
-      <div className="space-y-3 rounded-2xl border border-border p-4">
-        <input
-          value={goal.label}
-          onChange={(e) => onChange({ ...goal, label: e.target.value })}
-          placeholder="Nombre del objetivo"
-          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
-        />
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            value={goal.type}
-            onChange={(e) => onChange({ ...goal, type: e.target.value })}
-            placeholder="Tipo"
-            className="rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
-          />
-          <input
-            value={goal.due}
-            onChange={(e) => onChange({ ...goal, due: e.target.value })}
-            placeholder="Fecha límite"
-            className="rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
-          />
-        </div>
-        <div className="flex items-center gap-3">
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={goal.progress}
-            onChange={(e) => onChange({ ...goal, progress: Number(e.target.value) })}
-            className="h-1.5 flex-1 accent-[var(--color-primary)]"
-            aria-label="Progreso"
-          />
-          <span className="w-10 text-right text-xs text-muted-foreground">{goal.progress}%</span>
-        </div>
-        <div className="flex justify-between">
-          <button
-            onClick={onDelete}
-            className="rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Eliminar
-          </button>
-          <button
-            onClick={() => setEditing(false)}
-            className="rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground"
-          >
-            Guardar
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <div className="flex items-center justify-between text-sm">
-        <span className="flex items-center gap-2">
-          <Target className="size-3.5 text-primary" />
-          {goal.label || "Sin nombre"}
-        </span>
-        <span className="flex items-center gap-3">
-          <span className="text-muted-foreground">{goal.progress}%</span>
-          <button
-            onClick={() => setEditing(true)}
-            className="text-[11px] text-primary underline-offset-2 hover:underline"
-          >
-            Editar
-          </button>
-        </span>
-      </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${goal.progress}%` }}
-          transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-          className="h-full rounded-full bg-primary"
-        />
-      </div>
-      <p className="mt-1.5 text-[11px] text-muted-foreground">
-        {goal.type} · {goal.due}
-      </p>
-    </div>
-  );
-}
-
-export function GoalsSection() {
-  const [objectives, setObjectives] = useState<Objective[]>(initialObjectives);
-  const activities = useActivityList();
-
-  /** Récords personales calculados con datos reales. */
-  const records = useMemo<PersonalRecord[]>(() => {
-    const result: PersonalRecord[] = [];
-    if (activities.length === 0) return result;
-
-    // Mejor 5K: sesión de al menos 5 km con mejor ritmo medio.
-    const fiveKCandidates = activities.filter(
-      (a) => activityKm(a) >= 5 && activityPaceSeconds(a) > 0,
-    );
-    if (fiveKCandidates.length > 0) {
-      const best = fiveKCandidates.reduce((acc, a) =>
-        activityPaceSeconds(a) < activityPaceSeconds(acc) ? a : acc,
-      );
-      result.push({
-        dist: "Mejor 5K",
-        time: formatDuration(activityPaceSeconds(best) * 5),
-        date: formatShortDate(activityDate(best), best.date),
-      });
-    }
-
-    const withDistance = activities.filter((a) => activityKm(a) > 0);
-    if (withDistance.length > 0) {
-      const longest = withDistance.reduce((acc, a) => (activityKm(a) > activityKm(acc) ? a : acc));
-      result.push({
-        dist: "Mayor distancia",
-        time: `${activityKm(longest).toFixed(2)} km`,
-        date: formatShortDate(activityDate(longest), longest.date),
-      });
-    }
-
-    const withElevation = activities.filter((a) => activityElevation(a) > 0);
-    if (withElevation.length > 0) {
-      const climb = withElevation.reduce((acc, a) =>
-        activityElevation(a) > activityElevation(acc) ? a : acc,
-      );
-      result.push({
-        dist: "Mayor desnivel",
-        time: `${Math.round(activityElevation(climb)).toLocaleString("es-ES")} m`,
-        date: formatShortDate(activityDate(climb), climb.date),
-      });
-    }
-
-    const withSpeed = activities.filter((a) => activitySpeedKmh(a) > 0);
-    if (withSpeed.length > 0) {
-      const fastest = withSpeed.reduce((acc, a) =>
-        activitySpeedKmh(a) > activitySpeedKmh(acc) ? a : acc,
-      );
-      result.push({
-        dist: "Mayor velocidad media",
-        time: `${activitySpeedKmh(fastest).toFixed(2)} km/h`,
-        date: formatShortDate(activityDate(fastest), fastest.date),
-      });
-    }
-
-    return result;
-  }, [activities]);
-
-  return (
-    <div className="grid gap-3 xl:grid-cols-2">
-      <Panel title="Objetivos activos" subtitle={`${objectives.length} en curso`}>
-        <div className="space-y-4">
-          {objectives.map((g) => (
-            <GoalRow
-              key={g.id}
-              goal={g}
-              onChange={(next) =>
-                setObjectives((prev) => prev.map((o) => (o.id === next.id ? next : o)))
-              }
-              onDelete={() => setObjectives((prev) => prev.filter((o) => o.id !== g.id))}
-            />
-          ))}
-          <button
-            onClick={() =>
-              setObjectives((prev) => [
-                ...prev,
-                {
-                  id: `o${Date.now()}`,
-                  label: "Nuevo objetivo",
-                  progress: 0,
-                  due: "Sin fecha",
-                  type: "Personal",
-                },
-              ])
-            }
-            className="w-full rounded-2xl border border-dashed border-border py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-          >
-            + Añadir objetivo
-          </button>
-        </div>
-      </Panel>
-
-
-      <Panel title="Récords personales" subtitle="todas las distancias">
-        <div className="divide-y divide-border">
-          {records.map((r) => (
-            <div key={r.dist} className="flex items-center justify-between py-3">
-              <span className="flex items-center gap-2 text-sm">
-                <Trophy className="size-3.5 text-primary" />
-                {r.dist}
-              </span>
-              <span className="font-display text-lg font-semibold">{r.time}</span>
-              <span className="text-xs text-muted-foreground">{r.date}</span>
-            </div>
-          ))}
-        </div>
-      </Panel>
-
-      <Panel
-        className="xl:col-span-2"
-        title="Probabilidad de conseguir tus objetivos"
-        subtitle="simulación IA"
-      >
-        <div className="space-y-4">
-          {[
-            { g: "Sub 1:20 en media maratón", p: 68, a: "Añade 1 sesión de umbral/semana" },
-            { g: "80 km semanales", p: 84, a: "Ritmo de progresión correcto" },
-            { g: "VO2 máx 60", p: 47, a: "Faltan estímulos de VO2 máx" },
-          ].map((x) => (
-            <div key={x.g}>
-              <div className="flex items-center justify-between text-sm">
-                <span>{x.g}</span>
-                <span className="text-primary">{x.p} %</span>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-                <div className="h-full rounded-full bg-primary" style={{ width: `${x.p}%` }} />
-              </div>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">{x.a}</p>
-            </div>
-          ))}
-        </div>
-      </Panel>
-    </div>
-
-  );
 }
 
 /* ------------------------------- Calculadoras ------------------------------ */
@@ -1547,238 +1047,9 @@ export function StatsSection() {
           ))}
         </div>
       </Panel>
-
-      <PremiumPanel
-        label="ELITE"
-        title="Exportación e informes avanzados"
-        subtitle="CSV · GPX · API"
-        teaser="Descarga todos tus datos, conecta la API de PACE y genera informes para tu entrenador."
-      >
-        <div className="grid gap-3 md:grid-cols-3">
-          {[
-            { t: "Exportar temporada", v: `CSV con ${activities.length} sesiones` },
-            { t: "Archivos GPX", v: "Descarga masiva de rutas" },
-            { t: "API PACE", v: "Token personal + webhooks" },
-          ].map((e) => (
-            <div key={e.t} className="rounded-2xl border border-border p-4">
-              <p className="text-sm font-medium">{e.t}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{e.v}</p>
-            </div>
-          ))}
-        </div>
-      </PremiumPanel>
     </div>
 
   );
 }
 
-/* ---------------------------------- Perfil --------------------------------- */
 
-export function ProfileSection({ name, email }: { name: string; email: string }) {
-  const { tier } = usePlanTier();
-  const isFree = tier === "free";
-  const fields = [
-  { label:"Nombre", value:name },
-  { label:"Email", value:email },
-  ];
-  const perks: Record<string, string[]> = {
-    free: ["Métricas básicas", "Runner IQ y consistencia", "30 días de histórico"],
-    pro: ["IA Coach ilimitado", "Planes adaptativos", "Predicciones avanzadas"],
-    elite: ["Todo lo de PRO", "Panel de entrenador", "Exportación y API"],
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-3 xl:grid-cols-3">
-        <Panel title="Tu perfil" subtitle="datos personales" className="xl:col-span-2">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {fields.map((f) => (
-              <div key={f.label} className="rounded-2xl border border-border p-4">
-                <p className="text-xs text-muted-foreground">{f.label}</p>
-                <p className="mt-1 truncate text-sm font-medium">{f.value}</p>
-              </div>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title="Suscripción" subtitle={`Plan ${tier}`}>
-          <div className="rounded-2xl border border-primary/40 bg-primary/5 p-4">
-            <p className="font-display text-xl font-semibold uppercase">{tier}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {isFree ? "Sin coste · funciones limitadas" : "Renovación 12 sep 2026"}
-            </p>
-            <ul className="mt-4 space-y-2 text-sm">
-              {(perks[tier] ?? perks["free"]!).map((f) => (
-                <li key={f} className="flex items-center gap-2">
-                  <Check className="size-3.5 text-primary" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            {isFree && (
-              <button
-                onClick={requestUpgrade}
-                className="mt-5 w-full rounded-full bg-primary px-4 py-2.5 text-xs font-medium text-primary-foreground transition-transform hover:scale-[1.02]"
-              >
-                Pasar a PRO · 12 €/mes
-              </button>
-            )}
-          </div>
-        </Panel>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        {[
-          {
-            key: "free",
-            name: "Free",
-            price: "0 €",
-            desc: "Lo esencial para seguir tu entrenamiento",
-            has: ["Métricas básicas: km, ritmo, FC", "Runner IQ y consistencia", "Historial de 30 días", "5 mensajes/día con la IA"],
-            not: ["Efficiency Score", "Fatigue Risk avanzado", "Predicciones de marca", "Runner DNA", "Planes adaptativos", "Informe semanal"],
-          },
-          {
-            key: "pro",
-            name: "Pro",
-            price: "12 €/mes",
-            desc: "Toda la inteligencia PACE sobre tus datos",
-            has: ["Todo lo de Free, sin límites", "Efficiency Score y Fatigue Risk", "Predicciones de 5 K a maratón", "Runner DNA y Training Balance", "IA Coach ilimitado + análisis por sesión", "Planes adaptativos e informe semanal"],
-            not: ["Panel de entrenador y equipo", "Exportación CSV/GPX y API"],
-          },
-          {
-            key: "elite",
-            name: "Elite",
-            price: "29 €/mes",
-            desc: "Para entrenadores y corredores avanzados",
-            has: ["Todo lo de PRO", "Panel de entrenador y equipo", "Exportación CSV/GPX y API", "Soporte prioritario"],
-            not: [],
-          },
-        ].map((p) => (
-          <div
-            key={p.key}
-            className={`surface-panel p-5 ${p.key === tier ? "border-primary/50 ring-1 ring-primary/30" : ""}`}
-          >
-            <div className="flex items-baseline justify-between">
-              <p className="font-display text-lg font-semibold">{p.name}</p>
-              <span className="text-xs text-muted-foreground">{p.price}</span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">{p.desc}</p>
-            <ul className="mt-4 space-y-2 text-xs">
-              {p.has.map((f) => (
-                <li key={f} className="flex gap-2">
-                  <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                  <span>{f}</span>
-                </li>
-              ))}
-              {p.not.map((f) => (
-                <li key={f} className="flex gap-2 text-muted-foreground/70">
-                  <Lock className="mt-0.5 size-3.5 shrink-0" />
-                  <span className="line-through decoration-muted-foreground/40">{f}</span>
-                </li>
-              ))}
-            </ul>
-            {p.key !== tier && p.key !== "free" && (
-              <button
-                onClick={requestUpgrade}
-                className="mt-5 w-full rounded-full border border-primary/50 bg-primary/10 px-4 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
-              >
-                Pasar a {p.name}
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <PlanComparison tier={tier} />
-
-      <StravaConnect />
-
-      <EditorUnlock />
-
-
-
-    </div>
-  );
-}
-
-
-/* ------------------------------- Configuración ------------------------------ */
-
-function Toggle({ label, hint, defaultOn }: { label: string; hint: string; defaultOn?: boolean }) {
-  const [on, setOn] = useState(!!defaultOn);
-  return (
-    <button
-      onClick={() => setOn((v) => !v)}
-      className="flex w-full items-center justify-between rounded-2xl border border-border p-4 text-left transition-colors hover:bg-secondary/40"
-    >
-      <span>
-        <span className="block text-sm font-medium">{label}</span>
-        <span className="block text-xs text-muted-foreground">{hint}</span>
-      </span>
-      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-primary" : "bg-secondary"}`}>
-        <motion.span
-          layout
-          transition={{ type: "spring", stiffness: 500, damping: 32 }}
-          className={`absolute top-1 size-4 rounded-full bg-background ${on ? "left-6" : "left-1"}`}
-        />
-      </span>
-    </button>
-  );
-}
-
-export function SettingsSection() {
-  return (
-    <div className="grid gap-3 xl:grid-cols-2">
-      <Panel title="Notificaciones" subtitle="avisos y resúmenes">
-        <div className="space-y-2">
-          <Toggle label="Email" hint="Resumen semanal y análisis IA" defaultOn />
-          <Toggle label="Push" hint="Nuevas actividades y récords" defaultOn />
-          <Toggle label="Informe semanal" hint="Cada lunes a las 8:00" defaultOn />
-        </div>
-      </Panel>
-
-      <Panel title="Preferencias" subtitle="app y unidades">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between rounded-2xl border border-border p-4">
-            <span className="flex items-center gap-2 text-sm">
-              <Globe className="size-4 text-primary" /> Idioma
-            </span>
-            <span className="text-sm text-muted-foreground">Español</span>
-          </div>
-          <div className="flex items-center justify-between rounded-2xl border border-border p-4">
-            <span className="flex items-center gap-2 text-sm">
-              <Calculator className="size-4 text-primary" /> Unidades
-            </span>
-            <span className="text-sm text-muted-foreground">Métricas (km)</span>
-          </div>
-          <div className="flex items-center justify-between rounded-2xl border border-border p-4">
-            <span className="flex items-center gap-2 text-sm">
-              <Moon className="size-4 text-primary" /> Tema
-            </span>
-            <span className="text-sm text-muted-foreground">Oscuro</span>
-          </div>
-          <Toggle label="Análisis IA automático" hint="Analiza cada entrenamiento al importarlo" defaultOn />
-          <div className="flex items-center justify-between rounded-2xl border border-border p-4">
-            <span className="flex items-center gap-2 text-sm">
-              <Bell className="size-4 text-primary" /> Recordatorios
-            </span>
-            <span className="text-sm text-muted-foreground">1 h antes</span>
-          </div>
-        </div>
-      </Panel>
-
-      <PremiumPanel
-        className="xl:col-span-2"
-        title="Automatizaciones PRO"
-        subtitle="informes y avisos inteligentes"
-        teaser="Informe semanal automático, alertas de fatiga y análisis IA de cada entrenamiento importado."
-      >
-        <div className="space-y-2">
-          <Toggle label="Informe semanal IA" hint="Resumen con carga, forma y plan de la semana" defaultOn />
-          <Toggle label="Alerta de fatiga" hint="Aviso cuando tu ACWR supera 1,3" defaultOn />
-          <Toggle label="Aviso de récord" hint="Detecta marcas personales al importar" defaultOn />
-        </div>
-      </PremiumPanel>
-    </div>
-  );
-}

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Bell, LogOut, Search } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import { MissionControl } from "@/components/dashboard/mission-control";
 import { AiCoach } from "@/components/dashboard/ai-coach";
@@ -8,27 +8,28 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import {
   CalculatorsSection,
-  GoalsSection,
   PlansSection,
-  ProfileSection,
-  RacesSection,
-  SettingsSection,
   StatsSection,
   TrainingsSection,
 } from "@/components/dashboard/sections";
+import { GoalsSection, RacesSection } from "@/components/dashboard/races-goals";
+import { ProfileSection, SettingsSection } from "@/components/dashboard/account";
+import { BillingReturnHandler } from "@/components/dashboard/plan";
 import { DashboardDataProvider } from "@/hooks/use-dashboard-data";
 import {
-  CoachPanel,
-  GoalsPanel,
   LoadChart,
   MetricGrid,
-  NextRacePanel,
   PaceChart,
-  PredictionPanel,
   VolumeChart,
   WorkoutsPanel,
   ZonesPanel,
 } from "@/components/dashboard/panels";
+import {
+  CoachPanel,
+  GoalsPanel,
+  NextRacePanel,
+  PredictionPanel,
+} from "@/components/dashboard/live-panels";
 
 
 
@@ -67,8 +68,20 @@ function Dashboard() {
       setSection("Perfil");
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
+    const onGoto = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      const map: Record<string, string> = { races: "Carreras", goals: "Objetivos" };
+      if (map[key]) setSection(map[key]!);
+    };
+    const onCoach = () => setSection("IA Coach");
     window.addEventListener("pace:upgrade", onUpgrade);
-    return () => window.removeEventListener("pace:upgrade", onUpgrade);
+    window.addEventListener("pace:goto", onGoto);
+    window.addEventListener("pace:open-coach", onCoach);
+    return () => {
+      window.removeEventListener("pace:upgrade", onUpgrade);
+      window.removeEventListener("pace:goto", onGoto);
+      window.removeEventListener("pace:open-coach", onCoach);
+    };
   }, []);
 
 
@@ -121,7 +134,7 @@ const fullName = profileName ?? "";
     Calculadoras: "Ritmos, zonas y equivalencias",
     Estadísticas: "Tu temporada en números",
     Perfil: "Datos personales y suscripción",
-    Configuración: "Preferencias de la app",
+    Configuración: "Seguridad y tus datos",
   };
 
   function renderSection() {
@@ -143,7 +156,7 @@ const fullName = profileName ?? "";
       case "Estadísticas":
         return <StatsSection />;
       case "Perfil":
-        return <ProfileSection name={fullName || "—"} email={user?.email ?? "—"} />;
+        return <ProfileSection email={user?.email ?? "—"} />;
       case "Configuración":
         return <SettingsSection />;
       default:
@@ -190,6 +203,7 @@ const formattedDate =
   dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1);
   return (
     <div className="flex min-h-screen flex-col bg-background lg:flex-row">
+      <BillingReturnHandler />
       <DashboardSidebar active={section} onSelect={setSection} />
 
       <main className="min-w-0 flex-1 px-4 pb-28 pt-5 md:px-8 md:pt-6 lg:pb-16">
@@ -205,16 +219,6 @@ const formattedDate =
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <div className="hidden items-center gap-2 rounded-full border border-border bg-surface px-3 py-2 text-sm text-muted-foreground sm:flex">
-              <Search className="size-3.5" />
-              <span className="text-xs">Buscar sesión…</span>
-            </div>
-            <button
-              aria-label="Notificaciones"
-              className="hidden size-9 place-items-center rounded-full border border-border bg-surface transition-colors hover:bg-secondary sm:grid"
-            >
-              <Bell className="size-4" />
-            </button>
             <button
               onClick={() => void signOut()}
               aria-label="Cerrar sesión"

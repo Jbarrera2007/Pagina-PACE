@@ -440,22 +440,19 @@ export function AiCoach() {
         );
       }
 
-      if (
-        response.status ===
-        429
-      ) {
-        throw new Error(
-          "Demasiadas peticiones. Prueba en unos segundos.",
-        );
+      if (response.status === 429) {
+        let msg = "Demasiadas peticiones. Prueba en unos segundos.";
+        try {
+          const j = JSON.parse(await response.text());
+          if (typeof j?.error === "string") msg = j.error;
+        } catch {
+          /* usa el mensaje por defecto */
+        }
+        throw new Error(msg);
       }
 
-      if (
-        response.status ===
-        402
-      ) {
-        throw new Error(
-          "Se han agotado los créditos de IA del espacio.",
-        );
+      if (response.status === 402) {
+        throw new Error("El servicio de IA no está disponible por falta de crédito.");
       }
 
       if (

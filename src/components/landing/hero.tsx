@@ -142,55 +142,24 @@ export function Hero() {
             </Link>
           </Button>
           <Button asChild size="lg" variant="outline" className="rounded-full border-border px-7">
-            <a href="#dashboard">Ver Demo</a>
+            <a href="#precios">Ver planes</a>
           </Button>
         </motion.div>
 
-        <motion.dl
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 1, delay: 0.4 }}
-          className="mt-16 grid max-w-2xl grid-cols-3 gap-6 border-t border-border pt-8"
-        >
-          {[
-            { k: "128 K", v: "corredores activos" },
-            { k: "-4:12", v: "mejora media en maratón" },
-            { k: "9,4 M", v: "sesiones analizadas" },
-          ].map((s) => (
-            <div key={s.k}>
-              <dt className="font-display text-2xl font-semibold md:text-3xl">{s.k}</dt>
-              <dd className="mt-1 text-xs text-muted-foreground">{s.v}</dd>
-            </div>
-          ))}
-        </motion.dl>
       </div>
     </section>
   );
 }
 
-const brands = ["Strava", "Garmin", "Coros", "Apple Watch", "Polar", "Suunto"];
-
 export function LogoStrip() {
   return (
     <section className="border-y border-border bg-surface/40 py-10">
-      <div className="mx-auto w-[min(1200px,92vw)]">
-        <p className="text-center text-xs uppercase tracking-[0.2em] text-muted-foreground">
-          Sincroniza con
+      <div className="mx-auto w-[min(1200px,92vw)] text-center">
+        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Se conecta con</p>
+        <p className="mt-4 font-display text-2xl font-semibold" style={{ color: "#FC4C02" }}>Strava</p>
+        <p className="mx-auto mt-3 max-w-xl text-xs leading-relaxed text-muted-foreground">
+          Cualquier reloj que sincronice con Strava (Garmin, Coros, Apple Watch, Polar, Suunto…) alimenta PACE automáticamente.
         </p>
-        <div className="mt-6 grid grid-cols-3 items-center gap-6 md:grid-cols-6">
-          {brands.map((b, i) => (
-            <motion.span
-              key={b}
-              initial={{ opacity: 0, y: 10 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.06, duration: 0.5 }}
-              className="text-center font-display text-base font-medium text-muted-foreground transition-colors hover:text-foreground md:text-lg"
-            >
-              {b}
-            </motion.span>
-          ))}
-        </div>
       </div>
     </section>
   );

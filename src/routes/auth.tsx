@@ -41,6 +41,11 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  // Llegó desde el enlace de "recuperar contraseña": no redirigir hasta que ponga una nueva.
+  const [recovery, setRecovery] = useState(
+    () => typeof window !== "undefined" && /type=recovery/.test(window.location.hash),
+  );
+  const [newPassword, setNewPassword] = useState("");
 
   const { user, loading } = useAuth();
   const navigate = useNavigate();
@@ -61,10 +66,50 @@ function AuthPage() {
   }
 
   useEffect(() => {
-    if (!loading && user) {
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!loading && user && !recovery) {
       goNext();
     }
-  }, [user, loading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, loading, recovery]);
+
+  async function handleForgot() {
+    if (!email.trim()) {
+      toast.error("Escribe tu email arriba y vuelve a pulsar «¿Olvidaste tu contraseña?»");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/auth`,
+    });
+    setBusy(false);
+    if (error) toast.error(error.message);
+    else toast.success("Si el email existe, te hemos enviado un enlace para crear una contraseña nueva.");
+  }
+
+  async function handleNewPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("La contraseña debe tener al menos 6 caracteres");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("Contraseña actualizada");
+    window.history.replaceState({}, "", window.location.pathname);
+    setRecovery(false);
+  }
 
   async function handleGoogle() {
     setBusy(true);
@@ -82,7 +127,11 @@ function AuthPage() {
 
     if (error) {
       setBusy(false);
-      toast.error(error.message);
+      toast.error(
+        /provider|not enabled|unsupported/i.test(error.message)
+          ? "El acceso con Google no está activado en tu proyecto de Supabase (Authentication → Providers → Google). Mientras tanto usa email y contraseña."
+          : error.message,
+      );
     }
   }
 
@@ -97,7 +146,7 @@ function AuthPage() {
           email,
           password,
           options: {
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: `${window.location.origin}/auth?next=${encodeURIComponent(next ?? "/dashboard")}`,
             data: {
               full_name: name,
             },
@@ -105,6 +154,11 @@ function AuthPage() {
         });
 
         if (error) throw error;
+
+        if (data.user && (data.user.identities?.length ?? 1) === 0) {
+          toast.error("Ya existe una cuenta con ese email. Inicia sesión o recupera la contraseña.");
+          return;
+        }
 
         if (!data.session) {
           toast.success("Revisa tu correo para confirmar la cuenta.");
@@ -116,7 +170,15 @@ function AuthPage() {
           password,
         });
 
-        if (error) throw error;
+        if (error) {
+          throw new Error(
+            /invalid login/i.test(error.message)
+              ? "Email o contraseña incorrectos."
+              : /not confirmed/i.test(error.message)
+                ? "Aún no has confirmado tu email. Revisa tu bandeja de entrada."
+                : error.message,
+          );
+        }
       }
 
       goNext();
@@ -159,6 +221,30 @@ function AuthPage() {
             </span>
           </div>
 
+          {recovery ? (
+            <form onSubmit={handleNewPassword} className="mt-6 space-y-3">
+              <h1 className="text-2xl font-semibold">Crea una contraseña nueva</h1>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Nueva contraseña"
+                autoComplete="new-password"
+                className="w-full rounded-xl border border-border bg-background/60 px-4 py-3 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"
+              >
+                {busy && <Loader2 className="size-4 animate-spin" />}
+                Guardar contraseña
+              </button>
+            </form>
+          ) : (
+          <>
           <h1 className="mt-6 text-2xl font-semibold">
             {mode === "signin"
               ? "Bienvenido de vuelta"
@@ -220,6 +306,16 @@ function AuthPage() {
               {busy && <Loader2 className="size-4 animate-spin" />}
               {mode === "signin" ? "Entrar" : "Crear cuenta"}
             </button>
+            {mode === "signin" && (
+              <button
+                type="button"
+                onClick={() => void handleForgot()}
+                disabled={busy}
+                className="w-full text-center text-xs text-muted-foreground underline hover:text-foreground"
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
+            )}
           </form>
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
@@ -237,6 +333,8 @@ function AuthPage() {
                 : "Inicia sesión"}
             </button>
           </p>
+          </>
+          )}
         </div>
       </motion.div>
     </main>

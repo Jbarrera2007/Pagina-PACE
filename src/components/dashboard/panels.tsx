@@ -22,7 +22,7 @@ const tooltipStyle = {
   fontSize: 12,
 };
 
-function Panel({
+export function Panel({
   title,
   subtitle,
   children,
@@ -44,7 +44,7 @@ function Panel({
   );
 }
 
-function EmptyState({ children }: { children: React.ReactNode }) {
+export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
     <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
       {children}
@@ -354,118 +354,9 @@ export function ZonesPanel() {
   );
 }
 
-export function PredictionPanel() {
-  const { predictions } = useDashboard();
 
-  return (
-    <Panel title="Predicción IA">
-      {predictions.length === 0 ? (
-        <EmptyState>Aún no hay predicciones calculadas para tus distancias.</EmptyState>
-      ) : (
-        <ul className="divide-y divide-border">
-          {predictions.map((p) => (
-            <li key={p.distance} className="flex items-center justify-between py-2.5">
-              <span className="text-sm text-muted-foreground">{p.distance}</span>
-              <span className="font-display text-lg font-semibold">{p.time}</span>
-              <span className="text-xs text-primary">{p.confidence}%</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
 
-export function NextRacePanel() {
-  const { nextRace } = useDashboard();
 
-  return (
-    <Panel title="Próxima carrera">
-      {!nextRace ? (
-        <EmptyState>No tienes ninguna carrera objetivo en un plan activo.</EmptyState>
-      ) : (
-        <div className="flex items-start gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary">
-            <Flag className="size-4" />
-          </span>
-          <div>
-            <p className="font-display text-lg font-semibold">{nextRace.name}</p>
-            <p className="text-xs text-muted-foreground">
-              {nextRace.date} · faltan {nextRace.daysLeft} días
-            </p>
-            <p className="mt-3 text-xs text-muted-foreground">{nextRace.plan}</p>
-            <span className="mt-3 inline-block rounded-full bg-primary/15 px-2.5 py-1 text-[11px] text-primary">
-              Objetivo {nextRace.goal}
-            </span>
-          </div>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-export function GoalsPanel() {
-  const { goals } = useDashboard();
-
-  return (
-    <Panel title="Objetivos">
-      {goals.length === 0 ? (
-        <EmptyState>Todavía no has creado objetivos.</EmptyState>
-      ) : (
-        <ul className="space-y-4">
-          {goals.map((g, i) => (
-            <li key={g.id}>
-              <div className="flex justify-between text-sm">
-                <span>{g.label}</span>
-                <span className="text-muted-foreground">{g.progress}%</span>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${g.progress}%` }}
-                  transition={{ duration: 0.9, delay: i * 0.08 }}
-                  className="h-full rounded-full bg-primary"
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
-
-export function CoachPanel() {
-  const { insights } = useDashboard();
-
-  return (
-    <Panel title="IA Coach" subtitle={insights.length > 0 ? `${insights.length} análisis` : ""}>
-      {insights.length === 0 ? (
-        <EmptyState>
-          Aún no hay análisis guardados. Habla con tu IA Coach para generar el primero.
-        </EmptyState>
-      ) : (
-        <ul className="space-y-3">
-          {insights.map((c) => (
-            <li key={c.title} className="rounded-2xl border border-border bg-background/50 p-4">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <Sparkles className="size-3.5 text-primary" />
-                {c.title}
-              </p>
-              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{c.body}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-      <button
-        onClick={() => window.dispatchEvent(new CustomEvent("pace:open-coach"))}
-        className="mt-4 inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-xs text-foreground transition-colors hover:bg-surface-2"
-      >
-        <Bot className="size-3.5 text-primary" /> Preguntar al coach
-      </button>
-    </Panel>
-  );
-}
 
 const effortStyles: Record<string, string> = {
   Suave: "bg-secondary text-muted-foreground",

@@ -9,7 +9,6 @@ import {
   AICoach,
   Predictions,
   Plans,
-  Testimonials,
 } from "@/components/landing/sections";
 import { Pricing, FAQ, FinalCTA, Footer } from "@/components/landing/pricing-faq";
 
@@ -20,7 +19,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "PACE analiza automáticamente tus entrenamientos con IA: carga, VO2, predicciones de marca y planes adaptativos para corredores.",
+          "PACE analiza automáticamente tus entrenamientos con IA: carga, VO2, predicciones de marca y planes de entrenamiento generados con IA para corredores.",
       },
       { property: "og:title", content: "PACE — Train Smarter. Run Faster." },
       {
@@ -54,7 +53,6 @@ function Landing() {
       <AICoach />
       <Predictions />
       <Plans />
-      <Testimonials />
       <Pricing />
       <FAQ />
       <FinalCTA />

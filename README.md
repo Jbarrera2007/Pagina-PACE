@@ -1,122 +1,111 @@
-# PACE — Intelligent Running Platform
+# PACE — Train Smarter. Run Faster.
 
-Plataforma SaaS de inteligencia deportiva para corredores (fondo y medio fondo: 800 / 1500 / 3000 / 5K / 10K / media / maratón).
+Plataforma para corredores: importa tus entrenamientos reales desde Strava, calcula carga, predicciones y objetivos, y te da un IA Coach (Gemini) que conoce tus datos.
 
-Stack: **React 19 + TypeScript + TanStack Start (Vite) + TailwindCSS v4 + Motion + Recharts + Supabase**.
+**Stack:** TanStack Start (React + Vite) · Supabase (login + base de datos) · Strava · Stripe · Google Gemini.
 
 ---
 
-## 1. Qué necesitas instalar (una sola vez)
+## ▶️ Cómo ejecutarlo
 
-1. **Node.js 20 o superior** → https://nodejs.org (elige la versión LTS).
-   Comprueba en la terminal: `node -v`
-2. **VS Code** → https://code.visualstudio.com
-3. (Opcional) **Git** → https://git-scm.com
+Necesitas **Node.js 20 o superior** (https://nodejs.org).
 
-## 2. Abrir el proyecto en VS Code
+- **Windows:** doble clic en `iniciar.bat`
+- **Mac / Linux:** `./iniciar.sh`
+- **A mano:** `npm install` y luego `npm run dev`
 
-1. Descomprime el ZIP en tu escritorio (por ejemplo `Escritorio/pace-app`).
-2. Abre VS Code → **Archivo → Abrir carpeta…** → selecciona la carpeta `pace-app`
-   (la que contiene `package.json`). **Importante: abre la carpeta, no un archivo suelto.**
-3. VS Code te sugerirá instalar extensiones recomendadas → pulsa **Instalar**.
-   Son: Prettier, ESLint, Tailwind CSS IntelliSense y Error Lens.
+Se abre en **http://localhost:8080**.
+Para ver qué te falta configurar: **http://localhost:8080/api/health** (con `?ai=1` prueba también Gemini).
 
-## 3. Arrancar la app
+---
 
-Abre la terminal integrada en VS Code (**Terminal → Nueva terminal**, o `Ctrl+ñ` / `Ctrl+``) y ejecuta:
+## ⚙️ Configuración (solo la primera vez)
 
-```bash
-npm install     # instala dependencias (tarda 1-3 min, solo la primera vez)
-npm run dev     # arranca el servidor de desarrollo
+Todo va en el archivo `.env` (hay una plantilla en `.env.example`). Cada servicio es independiente: puedes configurarlos de uno en uno y la web te dirá qué falta.
+
+### 1. Supabase — login y base de datos (obligatorio)
+
+> ✅ **Ya hecho en tu proyecto «PACE»** (`nmlguxhsmwalepifivvj`): las 20 tablas, permisos y seguridad están aplicados, tus 5 usuarios conservados, y el `.env` ya apunta a él. Solo te falta el punto 3 (la clave `service_role`) y revisar el 4. Los pasos 1–2 son para montarlo en un proyecto nuevo.
+
+1. Entra en https://supabase.com → tu proyecto → **SQL Editor**.
+2. Pega y ejecuta el contenido de **`supabase/setup.sql`** (proyecto nuevo/vacío).
+   - Si usas el proyecto que ya tenías (el de Lovable) y ya tiene las tablas antiguas, ejecuta **solo** `supabase/migrations/20261221000000_pace_v2_races_goals_billing.sql`.
+   - Es seguro ejecutarlo más de una vez.
+3. **Project Settings → API**: copia la URL, la `anon/publishable` key y la **`service_role`** key al `.env`
+   (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_*` y `SUPABASE_SERVICE_ROLE_KEY`).
+   > La `service_role` es secreta: solo la usa el servidor (Strava, pagos, límite de IA). Sin ella esas partes no funcionan.
+4. **Authentication → URL Configuration**: Site URL `http://localhost:8080` y en Redirect URLs `http://localhost:8080/**`.
+5. *(Para probar rápido)* **Authentication → Providers → Email** → desactiva "Confirm email" para entrar sin confirmar el correo.
+6. *(Opcional)* Google: **Authentication → Providers → Google** (necesita un OAuth Client de Google Cloud). Sin esto el botón de Google avisa y se puede usar email + contraseña.
+
+### 2. Strava — tus datos reales
+
+1. https://www.strava.com/settings/api → crea una aplicación.
+2. **Authorization Callback Domain:** `localhost`
+3. Copia *Client ID* y *Client Secret* a `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET`.
+4. En la web: **Perfil → Conectar con Strava**. Importa tus últimos 12 meses de carreras y calcula tus mejores marcas (1 km, 5 K, 10 K…). La primera vez tarda un poco porque Strava limita las peticiones; si se corta, pulsa **Sincronizar** de nuevo.
+
+### 3. Gemini — IA Coach y planes
+
+1. https://aistudio.google.com/apikey → crea una clave → `GEMINI_API_KEY`.
+2. Prueba: http://localhost:8080/api/health?ai=1 debe mostrar `"reply": "ok"`.
+
+### 4. Stripe — pagos Pro y Elite
+
+1. https://dashboard.stripe.com (modo **prueba**) → **Product catalog**: crea *PACE Pro* (12 €/mes recurrente) y *PACE Elite* (29 €/mes). Copia sus `price_...` a `STRIPE_PRICE_PRO` y `STRIPE_PRICE_ELITE`.
+2. **Developers → API keys**: copia la *Secret key* (`sk_test_...`) a `STRIPE_SECRET_KEY`.
+3. **Settings → Billing → Customer portal**: actívalo (lo usa el botón «Gestionar suscripción»).
+4. Webhook en local (instala la [Stripe CLI](https://stripe.com/docs/stripe-cli)):
+   ```
+   stripe listen --forward-to localhost:8080/api/public/stripe/webhook
+   ```
+   Copia el `whsec_...` que muestra a `STRIPE_WEBHOOK_SECRET` y reinicia.
+5. Prueba: **Perfil → Pasar a Pro** → tarjeta `4242 4242 4242 4242`, cualquier fecha futura y CVC.
+
+> Reinicia `npm run dev` cada vez que cambies el `.env`.
+
+**Dar un plan a mano (sin pagar)**, desde el SQL Editor de Supabase:
+```sql
+update public.subscriptions set tier = 'pro', status = 'active'
+where user_id = (select id from auth.users where email = 'tu@email.com');
 ```
 
-Verás algo como `Local: http://localhost:8080`. Abre esa dirección en el navegador
-(`Ctrl+clic` sobre el enlace en la terminal). Cada cambio que guardes se recarga solo.
+---
 
-Para parar el servidor: `Ctrl+C` en la terminal.
+## 💳 Qué incluye cada plan (aplicado de verdad, no solo en pantalla)
 
-## 4. Comandos disponibles
+| | Free | Pro 12 €/mes | Elite 29 €/mes |
+|---|---|---|---|
+| Strava, métricas básicas, carreras y objetivos | ✅ | ✅ | ✅ |
+| Historial | 30 días | Ilimitado | Ilimitado |
+| IA Coach | 5 mensajes/día (límite en servidor) | Ilimitado | Ilimitado |
+| PACE IQ (Runner IQ, recuperación, fatiga) | — | ✅ | ✅ |
+| Predicciones de marca y probabilidad de objetivos | — | ✅ | ✅ |
+| Generador de planes con IA | — | ✅ | ✅ |
+| Exportar actividades a CSV | — | — | ✅ |
+| Panel de entrenador | — | — | Próximamente |
 
-| Comando | Qué hace |
-| --- | --- |
-| `npm run dev` | Servidor de desarrollo con recarga en caliente (puerto 8080) |
-| `npm run build` | Compila la versión de producción en `dist/` |
-| `npm run preview` | Sirve localmente la versión ya compilada |
-| `npm run lint` | Revisa errores de código con ESLint |
-| `npm run format` | Formatea todo el proyecto con Prettier |
+El plan se lee de la tabla `subscriptions`, que **solo escribe el servidor** (webhook de Stripe): un usuario no puede darse un plan desde el navegador. El límite de IA y el generador de planes se comprueban en el servidor.
 
-## 5. Variables de entorno
+---
 
-El archivo `.env` ya viene incluido con las claves **públicas** de la base de datos,
-así que la app funciona nada más arrancar (login, perfiles, actividades, IA Coach).
+## ✅ Qué se corrigió
 
-Si algún día cambias de proyecto de base de datos, copia `.env.example` a `.env`
-y sustituye los valores. Tras editar `.env` hay que **reiniciar** `npm run dev`.
+- **No compilaba:** `week-compare.tsx` contenía una copia del hook de datos en vez del componente. Restaurado y conectado a datos reales.
+- **PACE IQ** usaba una lista vacía y valores inventados (objetivos «Sub 40 en 10K», «Maratón de Valencia», predicciones de 19:11…). Ahora usa tus actividades y **no calcula nada si hay pocos datos**.
+- **Datos falsos eliminados:** cifras y testimonios de la landing («128 K corredores»…), integraciones que no existían (Garmin directo, Coros…), predicciones y probabilidades fijas, fecha de renovación fija, ajustes de mentira.
+- **Carreras y objetivos:** antes vivían en el navegador y se perdían. Ahora se guardan en Supabase; puedes añadir cualquier carrera (800 m a maratón, cross…), ligar objetivos de tiempo a carreras y marcas manuales. El progreso se calcula con tus datos.
+- **Predicciones:** fórmula de Riegel sobre tus mejores esfuerzos reales de Strava, con fiabilidad y avisos de volumen. Sin esfuerzo de referencia, no hay predicción.
+- **Strava:** la tabla de tokens no era legible con la sesión del usuario (siempre salía «desconectado»). Ahora va por servidor; importación paginada y mejores marcas oficiales.
+- **Pagos:** no existían. Ahora hay Stripe Checkout, portal de cliente y webhook. Eliminado el «código de creador» que dejaba saltarse el pago desde el navegador.
+- **IA:** no sabía la fecha (el prompt lo pedía pero no se la daba); ahora recibe fecha/hora de Madrid, semanas, sesiones, marcas, carreras y objetivos. Límite diario aplicado en servidor. Mensajes de error claros. Eliminado `/api/pie-insight` (sin autenticación y dependía de un servicio ajeno).
+- **Login:** añadido «¿Olvidaste tu contraseña?», redirección correcta tras confirmar el correo y errores comprensibles.
+- **Base de datos:** la 3.ª migración repetía las dos primeras y rompía `db push`; eliminada. Añadida una migración nueva y un `setup.sql` único.
+- Eliminados `pie.tsx` (copia muerta de 1 900 líneas), `pace-data.ts` (datos de ejemplo) y botones decorativos sin función.
 
-> Nunca pongas claves secretas (service role, Stripe secret, etc.) en variables `VITE_*`:
-> esas se envían al navegador. Las secretas van solo en variables sin prefijo y se leen
-> dentro de los handlers del servidor.
+## ⚠️ Límites honestos
 
-## 6. Mapa del proyecto (dónde tocar cada cosa)
-
-```
-src/
-├─ routes/                     ← cada archivo es una URL de la app
-│  ├─ index.tsx                landing pública ( / )
-│  ├─ auth.tsx                 login / registro ( /auth )
-│  ├─ dashboard.tsx            panel principal ( /dashboard )
-│  ├─ __root.tsx               layout global, <head>, fuentes
-│  └─ api/                     endpoints de servidor
-│     ├─ chat.ts               IA Coach (streaming)
-│     └─ pie-insight.ts        interpretaciones IA del motor PIE
-│
-├─ components/
-│  ├─ landing/                 hero, secciones, pricing + FAQ
-│  ├─ dashboard/
-│  │  ├─ sidebar.tsx           menú lateral + barra inferior móvil
-│  │  ├─ mission-control.tsx   resumen "cómo estoy hoy"
-│  │  ├─ panels.tsx            gráficas (ritmo, volumen, carga, zonas)
-│  │  ├─ pie.tsx               PACE Intelligence Engine (Runner IQ, etc.)
-│  │  ├─ sections.tsx          Entrenamientos, Planes, Carreras, Objetivos,
-│  │  │                        Calculadoras, Estadísticas, Perfil, Ajustes
-│  │  ├─ week-compare.tsx      comparativa semana actual vs anterior
-│  │  ├─ ai-coach.tsx          chat del entrenador IA
-│  │  └─ plan.tsx              planes Free/Pro/Elite y bloqueos
-│  └─ ui/                      componentes base (shadcn/ui)
-│
-├─ lib/
-│  ├─ pace-data.ts             datos de ejemplo de entrenamientos
-│  ├─ pie/engine.ts            fórmulas: Runner IQ, ACWR, eficiencia, fatiga
-│  ├─ i18n.tsx                 textos e idiomas
-│  └─ mcp/                     servidor MCP (integración con agentes IA)
-│
-├─ integrations/supabase/      cliente de base de datos (autogenerado, no editar)
-└─ styles.css                  design system: colores, tipografía, animaciones
-```
-
-**Reglas rápidas al editar:**
-
-- Los colores se definen como tokens en `src/styles.css`; usa `bg-surface`, `text-muted-foreground`, etc.
-  en lugar de `bg-black` o `text-white`, así el tema se mantiene coherente.
-- Para crear una página nueva, añade un archivo en `src/routes/` (por ejemplo `precios.tsx`)
-  y aparecerá en `/precios`. **No edites `src/routeTree.gen.ts`**, se genera solo.
-- Los datos del dashboard salen de `src/lib/pace-data.ts` (ficticios) y de la base de datos.
-
-## 7. Códigos de creador
-
-En **Perfil → Acceso de creador** puedes desbloquear planes sin pagar:
-`PACE-PRO-2026`, `PACE-ELITE-2026`, y `PACE-FREE` para volver al plan gratuito.
-
-## 8. Problemas frecuentes
-
-- **`npm: command not found`** → falta Node.js, instálalo y reinicia VS Code.
-- **El puerto 8080 está ocupado** → cierra la otra terminal, o ejecuta `npx kill-port 8080`.
-- **Errores rojos raros tras cambiar de rama o actualizar** → borra `node_modules` y `.tanstack`,
-  y vuelve a ejecutar `npm install`.
-- **La app no carga datos** → revisa que el archivo `.env` existe y tiene las 6 variables.
-
-## 9. Volver a Lovable
-
-Si editas en VS Code y quieres sincronizar con Lovable, conecta el proyecto a GitHub
-desde Lovable (menú **+ → GitHub**) y trabaja contra ese repositorio: los cambios
-viajan en los dos sentidos.
+- Probé compilación, tipos, SQL en un Postgres real, la lógica de predicciones/consejos/objetivos y las rutas del servidor. **No pude probar contra tu Supabase, Strava, Stripe ni Gemini reales** (el entorno donde trabajé no tiene acceso a ellos): úsalos con `/api/health` y revisa el primer sync y el primer pago en modo prueba.
+- Las predicciones son **estimaciones** (Riegel); la de 800 m no se ofrece porque la fórmula no es fiable en pruebas anaeróbicas.
+- El panel de entrenador (Elite) aún no existe y aparece como «Próximamente».
+- Producción: sube el proyecto a un hosting Node/Cloudflare con las mismas variables de entorno, cambia las URLs de Supabase/Strava, y crea un webhook de Stripe apuntando a `https://TU-DOMINIO/api/public/stripe/webhook`.

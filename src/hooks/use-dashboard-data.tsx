@@ -6,6 +6,8 @@ import {
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { effortLabel } from "@/lib/effort";
+import { usePlanTier } from "@/components/dashboard/plan";
+import { FREE_HISTORY_DAYS } from "@/lib/plans";
 
 /* =========================================================
  * TIPOS
@@ -483,7 +485,10 @@ export function useDashboardData(): DashboardData {
       ...EMPTY,
     });
 
+  const { tier, loading: tierLoading } = usePlanTier();
+
   useEffect(() => {
+    if (tierLoading) return;
     let cancelled = false;
 
     async function load() {
@@ -641,7 +646,9 @@ export function useDashboardData(): DashboardData {
             .gte(
               "started_at",
               toISOString(
-                historyStart,
+                tier === "free"
+                  ? new Date(Math.max(historyStart.getTime(), now.getTime() - FREE_HISTORY_DAYS * 86_400_000))
+                  : historyStart,
               ),
             )
             .lte(
@@ -1879,7 +1886,7 @@ export function useDashboardData(): DashboardData {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tier, tierLoading]);
 
   return state;
 }

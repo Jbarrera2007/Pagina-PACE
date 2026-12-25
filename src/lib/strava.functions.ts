@@ -16,10 +16,13 @@ export const getStravaAuthUrl = createServerFn({ method: "POST" })
     return { url };
   });
 
+// strava_connections no es accesible con la sesión del usuario (guarda tokens):
+// se lee siempre con privilegios de servidor.
 export const getStravaStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data } = await context.supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin
       .from("strava_connections")
       .select("athlete_id, last_sync_at")
       .eq("user_id", context.userId)
@@ -37,56 +40,50 @@ export const getStravaStatus = createServerFn({ method: "GET" })
     };
   });
 
+/**
+ * Sincroniza. `full` reimporta el último año; si no, solo lo nuevo desde la
+ * última sincronización. Cada llamada también procesa un lote de mejores
+ * esfuerzos: el cliente repite mientras `effortsPending` > 0.
+ */
 export const syncStrava = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { stravaEnv, importStravaActivities } = await import("./strava.server");
-    const { clientId, clientSecret } = stravaEnv();
-    const { data: conn } = await context.supabase
-      .from("strava_connections")
-      .select("access_token, refresh_token, expires_at")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (!conn) throw new Error("Strava no está vinculado");
+  .inputValidator((d: { full?: boolean; effortsOnly?: boolean } | undefined) => d ?? {})
+  .handler(async ({ data, context }) => {
+    const { getValidAccessToken, importStravaActivities, syncBestEfforts } = await import(
+      "./strava.server"
+    );
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const accessToken = await getValidAccessToken(context.userId);
 
-    let accessToken = conn.access_token;
-    if (!conn.expires_at || new Date(conn.expires_at).getTime() - 60_000 < Date.now()) {
-      const res = await fetch("https://www.strava.com/oauth/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: clientId,
-          client_secret: clientSecret,
-          grant_type: "refresh_token",
-          refresh_token: conn.refresh_token,
-        }),
-      });
-      if (!res.ok) throw new Error(`Strava refresh [${res.status}]: ${await res.text()}`);
-      const t = (await res.json()) as { access_token: string; refresh_token: string; expires_at: number };
-      accessToken = t.access_token;
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let imported = 0;
+    if (!data.effortsOnly) {
+      const { data: conn } = await supabaseAdmin
+        .from("strava_connections")
+        .select("last_sync_at")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      const yearAgo = Math.floor(Date.now() / 1000) - 365 * 86400;
+      const incremental = conn?.last_sync_at
+        ? Math.floor(new Date(conn.last_sync_at).getTime() / 1000) - 7 * 86400
+        : yearAgo;
+      imported = await importStravaActivities(
+        context.userId,
+        accessToken,
+        data.full ? yearAgo : Math.max(incremental, yearAgo),
+      );
       await supabaseAdmin
         .from("strava_connections")
-        .update({
-          access_token: t.access_token,
-          refresh_token: t.refresh_token,
-          expires_at: new Date(t.expires_at * 1000).toISOString(),
-        })
+        .update({ last_sync_at: new Date().toISOString() })
         .eq("user_id", context.userId);
     }
-
-    const imported = await importStravaActivities(context.userId, accessToken);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin
-      .from("strava_connections")
-      .update({ last_sync_at: new Date().toISOString() })
-      .eq("user_id", context.userId);
-    return { imported };
+    const efforts = await syncBestEfforts(context.userId, accessToken);
+    return { imported, effortsPending: efforts.pending, rateLimited: efforts.rateLimited };
   });
 
 export const disconnectStrava = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await context.supabase.from("strava_connections").delete().eq("user_id", context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await supabaseAdmin.from("strava_connections").delete().eq("user_id", context.userId);
     return { ok: true };
   });

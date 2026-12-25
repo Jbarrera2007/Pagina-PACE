@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       activities: {
         Row: {
+          efforts_synced: boolean
           avg_cadence: number | null
           avg_hr: number | null
           avg_pace_s_per_km: number | null
@@ -41,6 +42,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          efforts_synced?: boolean
           avg_cadence?: number | null
           avg_hr?: number | null
           avg_pace_s_per_km?: number | null
@@ -66,6 +68,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          efforts_synced?: boolean
           avg_cadence?: number | null
           avg_hr?: number | null
           avg_pace_s_per_km?: number | null
@@ -195,6 +198,93 @@ export type Database = {
           },
         ]
       }
+      races: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          race_date: string
+          distance_m: number
+          distance_label: string | null
+          location: string | null
+          goal_time_s: number | null
+          result_time_s: number | null
+          status: string
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          race_date: string
+          distance_m: number
+          distance_label?: string | null
+          location?: string | null
+          goal_time_s?: number | null
+          result_time_s?: number | null
+          status?: string
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          race_date?: string
+          distance_m?: number
+          distance_label?: string | null
+          location?: string | null
+          goal_time_s?: number | null
+          result_time_s?: number | null
+          status?: string
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      best_efforts: {
+        Row: {
+          id: string
+          user_id: string
+          activity_external_id: string
+          name: string
+          distance_m: number
+          elapsed_time_s: number
+          started_at: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          activity_external_id: string
+          name: string
+          distance_m: number
+          elapsed_time_s: number
+          started_at: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          activity_external_id?: string
+          name?: string
+          distance_m?: number
+          elapsed_time_s?: number
+          started_at?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      ai_usage: {
+        Row: { user_id: string; day: string; count: number }
+        Insert: { user_id: string; day: string; count?: number }
+        Update: { user_id?: string; day?: string; count?: number }
+        Relationships: []
+      }
       goals: {
         Row: {
           created_at: string
@@ -208,6 +298,9 @@ export type Database = {
           unit: string | null
           updated_at: string
           user_id: string
+          race_id: string | null
+          target_time_s: number | null
+          distance_m: number | null
         }
         Insert: {
           created_at?: string
@@ -221,6 +314,9 @@ export type Database = {
           unit?: string | null
           updated_at?: string
           user_id: string
+          race_id?: string | null
+          target_time_s?: number | null
+          distance_m?: number | null
         }
         Update: {
           created_at?: string
@@ -234,6 +330,9 @@ export type Database = {
           unit?: string | null
           updated_at?: string
           user_id?: string
+          race_id?: string | null
+          target_time_s?: number | null
+          distance_m?: number | null
         }
         Relationships: []
       }
@@ -302,6 +401,7 @@ export type Database = {
       }
       personal_records: {
         Row: {
+          source: string
           achieved_at: string
           activity_id: string | null
           created_at: string
@@ -311,6 +411,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          source?: string
           achieved_at?: string
           activity_id?: string | null
           created_at?: string
@@ -320,6 +421,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          source?: string
           achieved_at?: string
           activity_id?: string | null
           created_at?: string
@@ -715,6 +817,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      bump_ai_usage: {
+        Args: { _day: string; _limit: number | null; _user: string }
+        Returns: number
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -13,11 +13,11 @@ import {
   Zap,
 } from "lucide-react";
 import { Reveal, SectionLabel } from "@/components/motion-primitives";
-// Catálogo real de planes que ofrece PACE (definición de producto, no datos de usuario).
+// Qué hace el generador de planes (Pro): descripciones reales del producto.
 const trainingPlans = [
-  { name: "10K en 12 semanas", weeks: 12, level: "Intermedio" },
-  { name: "Media maratón en 16 semanas", weeks: 16, level: "Intermedio" },
-  { name: "Maratón en 20 semanas", weeks: 20, level: "Avanzado" },
+  { name: "Con tu carrera objetivo", weeks: "4 a 16", level: "Termina con puesta a punto" },
+  { name: "Parte de tu volumen real", weeks: "4 a 16", level: "Sin subidas bruscas" },
+  { name: "Con tus días disponibles", weeks: "4 a 16", level: "2 a 6 sesiones por semana" },
 ];
 
 function SectionHeader({
@@ -54,22 +54,22 @@ const benefits = [
   {
     icon: Timer,
     title: "Predicciones fiables",
-    body: "Marcas estimadas de 5 K a maratón con intervalo de confianza actualizado a diario.",
+    body: "Marcas estimadas de 1 500 m a maratón con la fórmula de Riegel sobre tus mejores esfuerzos reales.",
   },
   {
     icon: HeartPulse,
     title: "Recuperación real",
-    body: "HRV, sueño y fatiga combinados en un único índice accionable cada mañana.",
+    body: "Carga aguda y crónica, monotonía y fatiga calculadas con tus sesiones sincronizadas.",
   },
   {
     icon: Watch,
-    title: "Todo sincronizado",
-    body: "Strava, Garmin, Coros, Apple Watch, Polar y Suunto en segundos, sin CSV.",
+    title: "Sincronizado con Strava",
+    body: "Tus entrenamientos llegan solos desde Strava, sin subir archivos a mano.",
   },
   {
     icon: Target,
     title: "Objetivos vivos",
-    body: "El plan se reescribe solo cuando cambias de carrera, de forma o de calendario.",
+    body: "Añade las carreras que quieras correr y tus objetivos, y mira cuánto te falta con tus datos reales.",
   },
 ];
 
@@ -106,12 +106,12 @@ const steps = [
   {
     n: "01",
     title: "Conecta tu reloj",
-    body: "Autoriza Strava o Garmin una vez. Importamos tu histórico completo en menos de un minuto.",
+    body: "Autoriza Strava una vez. Importamos tus últimos 12 meses de carreras.",
   },
   {
     n: "02",
     title: "La IA analiza",
-    body: "Modelamos tu fisiología: umbrales, zonas reales, curva de potencia y tolerancia a la carga.",
+    body: "Calculamos carga, ritmos, zonas y tendencias a partir de tus actividades reales.",
   },
   {
     n: "03",
@@ -191,13 +191,13 @@ export function AICoach() {
           <SectionHeader
             label="IA Coach"
             title="Un entrenador que nunca duerme."
-            description="Cada mañana recibes una instrucción clara: qué correr, a qué ritmo y por qué."
+            description="Pregúntale qué te toca esta semana: responde con tus entrenamientos, tus carreras y la fecha de hoy."
           />
           <div className="mt-8 space-y-3">
             {[
-              "Ajusta el plan cuando faltas a una sesión",
-              "Detecta fatiga acumulada antes de que la sientas",
-              "Explica cada decisión en lenguaje humano",
+              "Conoce tus últimas sesiones, tus marcas y tus carreras",
+              "Plantea la semana de lunes a domingo con la fecha real",
+              "Te explica cada recomendación en lenguaje claro",
             ].map((t, i) => (
               <Reveal key={t} delay={i}>
                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
@@ -231,21 +231,21 @@ export function Predictions() {
       <SectionHeader
         label="Predicciones"
         title="Sabe tu marca antes de la salida."
-        description="Modelo entrenado con millones de sesiones reales y calibrado con tu fisiología."
+        description="Estimaciones con la fórmula de Riegel a partir de tus mejores marcas recientes, con su nivel de fiabilidad."
       />
       <div className="mt-14 grid gap-4 md:grid-cols-3">
         {[
           {
             title: "5K y 10K",
-            body: "Proyección a partir de tus mejores marcas y de tu ritmo sostenido reciente.",
+            body: "Proyección a partir de tus mejores esfuerzos en 1 km, 5 K y 10 K de los últimos 120 días.",
           },
           {
             title: "Media maratón",
-            body: "Ajustada con tu volumen semanal y tu resistencia en tiradas largas.",
+            body: "Con aviso si tu volumen semanal es corto para la distancia.",
           },
           {
             title: "Maratón",
-            body: "Calibrada con la carga acumulada del ciclo y tu ritmo en rodajes largos.",
+            body: "Solo se estima si tienes un esfuerzo de referencia suficientemente largo; si no, no se inventa.",
           },
         ].map((p, i) => (
           <Reveal key={p.title} delay={i}>
@@ -266,7 +266,7 @@ export function Plans() {
       <div className="mx-auto w-[min(1200px,92vw)]">
         <SectionHeader
           label="Planes"
-          title="Planes que se adaptan a tu vida, no al revés."
+          title="Planes generados con tus datos, para tu carrera."
         />
         <div className="mt-14 grid gap-4 md:grid-cols-3">
           {trainingPlans.map((p, i) => (
@@ -284,46 +284,6 @@ export function Plans() {
             </Reveal>
           ))}
         </div>
-      </div>
-    </section>
-  );
-}
-
-const testimonials = [
-  {
-    quote:
-      "Bajé de 3:12 a 2:56 en un ciclo. Por primera vez entendí por qué corría cada sesión.",
-    name: "Marta Ferrer",
-    role: "Maratón · Barcelona",
-  },
-  {
-    quote: "El control de carga me quitó las lesiones recurrentes de gemelo. Sin drama.",
-    name: "Iván Oliveira",
-    role: "Trail · Lisboa",
-  },
-  {
-    quote: "La predicción de 10 K falló por 4 segundos. Da algo de miedo, la verdad.",
-    name: "Nora Lindqvist",
-    role: "Pista · Estocolmo",
-  },
-];
-
-export function Testimonials() {
-  return (
-    <section className="mx-auto w-[min(1200px,92vw)] py-28">
-      <SectionHeader label="Opiniones" title="Corredores que ya bajaron su marca." />
-      <div className="mt-14 grid gap-4 md:grid-cols-3">
-        {testimonials.map((t, i) => (
-          <Reveal key={t.name} delay={i}>
-            <figure className="surface-panel h-full p-6">
-              <blockquote className="text-base leading-relaxed">“{t.quote}”</blockquote>
-              <figcaption className="mt-6 text-sm">
-                <span className="font-medium">{t.name}</span>
-                <span className="block text-xs text-muted-foreground">{t.role}</span>
-              </figcaption>
-            </figure>
-          </Reveal>
-        ))}
       </div>
     </section>
   );
